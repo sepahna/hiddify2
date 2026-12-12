@@ -1,0 +1,59 @@
+name: Barani Android baseline (non-commercial test)
+on:
+  push:
+    branches: [barani-dev]
+    paths:
+      - '.github/workflows/barani-android-alpha.yml'
+      - 'lib/**'
+      - 'android/**'
+      - 'pubspec.yaml'
+      - 'Makefile'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: barani-android-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  android-baseline:
+    if: github.repository == 'sepahna/hiddify2' && github.ref == 'refs/heads/barani-dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CHANNEL: prod
+      SENTRY_DSN: ''
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: zulu
+          java-version: '17'
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          packages: platform-tools
+      - uses: ./.github/actions/setup-flutter
+        with:
+          platform: android-apk
+          generated-code: 'false'
+      - name: Analyze Dart
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+      - name: Build baseline APK
+        run: make android-apk-release
+      - name: Collect and verify APKs
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          find build/app/outputs/flutter-apk -maxdepth 1 -type f -name '*.apk' -exec cp {} out/ \;
+          test -n "$(find out -name '*.apk' -print -quit)"
+          cd out
+          sha256sum *.apk > SHA256SUMS
+          cat SHA256SUMS
+      - uses: actions/upload-artifact@v6
+        with:
+          name: hiddify-baseline-android-test
+          path: out
+          retention-days: 7
+          if-no-files-found: error
